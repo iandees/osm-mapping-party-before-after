@@ -285,12 +285,14 @@ ${error ? `<p class="error">${esc(error)}</p>` : ""}
 
   <div class="row">
     <div>
-      <label for="time_before">Before</label>
+      <label for="time_before">Before (UTC)</label>
       <input id="time_before" name="time_before" type="datetime-local" min="${MIN_START_DATE_LOCAL}" required>
+      <div class="muted" id="local_before"></div>
     </div>
     <div>
-      <label for="time_after">After</label>
+      <label for="time_after">After (UTC)</label>
       <input id="time_after" name="time_after" type="datetime-local" min="${MIN_START_DATE_LOCAL}" required>
+      <div class="muted" id="local_after"></div>
     </div>
   </div>
   <p class="presets" id="presets">
@@ -367,7 +369,23 @@ ${error ? `<p class="error">${esc(error)}</p>` : ""}
     afterInput.max = ceil;
     beforeInput.max = afterInput.value || ceil;
     afterInput.min = beforeInput.value || MIN_START_LOCAL;
+    updateLocalHints();
   }
+  // Show each UTC value in the browser's own time zone so it's easy to sanity-check.
+  function showLocal(input, el) {
+    const d = input.value ? new Date(input.value + 'Z') : null;
+    el.textContent = d && !isNaN(d) ? 'Your time: ' + d.toLocaleString([], {
+      year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    }) : '';
+  }
+  const beforeLocal = document.getElementById('local_before');
+  const afterLocal = document.getElementById('local_after');
+  function updateLocalHints() {
+    showLocal(beforeInput, beforeLocal);
+    showLocal(afterInput, afterLocal);
+  }
+  beforeInput.addEventListener('input', updateLocalHints);
+  afterInput.addEventListener('input', updateLocalHints);
   beforeInput.addEventListener('input', updateDateBounds);
   afterInput.addEventListener('input', updateDateBounds);
   updateDateBounds();
@@ -532,11 +550,12 @@ ${error ? `<p class="error">${esc(error)}</p>` : ""}
     if (e.key === 'Enter') { e.preventDefault(); runSearch(); }
   });
 
-  // Format a Date as the local value a datetime-local input expects (YYYY-MM-DDTHH:MM).
+  // Format a Date as the value a datetime-local input expects (YYYY-MM-DDTHH:MM), in UTC:
+  // the server treats these timezone-less values as UTC, so never use the device's zone.
   function toLocalInput(d) {
     const p = n => String(n).padStart(2, '0');
-    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
-      'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+    return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) +
+      'T' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
   }
   // Set Before/After to [now - amount·unit, now]. Exposed as window.applyRange so any
   // range can be applied from the console, e.g. applyRange(3, 'mo') or applyRange(90, 'd').
@@ -544,12 +563,12 @@ ${error ? `<p class="error">${esc(error)}</p>` : ""}
     const after = new Date();
     const before = new Date(after);
     const setters = {
-      y:  () => before.setFullYear(before.getFullYear() - amount),
-      mo: () => before.setMonth(before.getMonth() - amount),
-      w:  () => before.setDate(before.getDate() - amount * 7),
-      d:  () => before.setDate(before.getDate() - amount),
-      h:  () => before.setHours(before.getHours() - amount),
-      m:  () => before.setMinutes(before.getMinutes() - amount),
+      y:  () => before.setUTCFullYear(before.getUTCFullYear() - amount),
+      mo: () => before.setUTCMonth(before.getUTCMonth() - amount),
+      w:  () => before.setUTCDate(before.getUTCDate() - amount * 7),
+      d:  () => before.setUTCDate(before.getUTCDate() - amount),
+      h:  () => before.setUTCHours(before.getUTCHours() - amount),
+      m:  () => before.setUTCMinutes(before.getUTCMinutes() - amount),
     };
     const apply = setters[unit];
     if (!apply) throw new Error('Unknown unit: ' + unit + ' (use y, mo, w, d, h, m)');
