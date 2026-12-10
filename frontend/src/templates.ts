@@ -287,10 +287,12 @@ ${error ? `<p class="error">${esc(error)}</p>` : ""}
     <div>
       <label for="time_before">Before (UTC)</label>
       <input id="time_before" name="time_before" type="datetime-local" min="${MIN_START_DATE_LOCAL}" required>
+      <div class="muted" id="local_before"></div>
     </div>
     <div>
       <label for="time_after">After (UTC)</label>
       <input id="time_after" name="time_after" type="datetime-local" min="${MIN_START_DATE_LOCAL}" required>
+      <div class="muted" id="local_after"></div>
     </div>
   </div>
   <p class="presets" id="presets">
@@ -367,7 +369,23 @@ ${error ? `<p class="error">${esc(error)}</p>` : ""}
     afterInput.max = ceil;
     beforeInput.max = afterInput.value || ceil;
     afterInput.min = beforeInput.value || MIN_START_LOCAL;
+    updateLocalHints();
   }
+  // Show each UTC value in the browser's own time zone so it's easy to sanity-check.
+  function showLocal(input, el) {
+    const d = input.value ? new Date(input.value + 'Z') : null;
+    el.textContent = d && !isNaN(d) ? 'Your time: ' + d.toLocaleString([], {
+      year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    }) : '';
+  }
+  const beforeLocal = document.getElementById('local_before');
+  const afterLocal = document.getElementById('local_after');
+  function updateLocalHints() {
+    showLocal(beforeInput, beforeLocal);
+    showLocal(afterInput, afterLocal);
+  }
+  beforeInput.addEventListener('input', updateLocalHints);
+  afterInput.addEventListener('input', updateLocalHints);
   beforeInput.addEventListener('input', updateDateBounds);
   afterInput.addEventListener('input', updateDateBounds);
   updateDateBounds();
