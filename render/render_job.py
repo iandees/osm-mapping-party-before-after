@@ -26,7 +26,6 @@ import tempfile
 import time
 import urllib.request
 import zipfile
-from http.cookiejar import MozillaCookieJar
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
@@ -88,7 +87,7 @@ def fetch_region_index() -> dict:
 
 
 def geofabrik_cookie(dest: str) -> None:
-    """Write a Geofabrik OAuth cookie jar (Netscape format) via the bundled sendfile_osm_oauth_protector."""
+    """Write a Geofabrik OAuth ``Cookie`` header value via the bundled sendfile_osm_oauth_protector."""
     try:
         subprocess.run(
             [
@@ -97,7 +96,7 @@ def geofabrik_cookie(dest: str) -> None:
                 "--user", env("GEOFABRIK_USER"),
                 "--password", env("GEOFABRIK_PASSWORD"),
                 "--consumer-url", env("GEOFABRIK_COOKIE_URL", "https://osm-internal.download.geofabrik.de/get_cookie"),
-                "-f", "netscape",
+                "-f", "http",
                 "-o", dest,
             ],
             check=True,
@@ -112,16 +111,19 @@ def geofabrik_cookie(dest: str) -> None:
 
 
 def download_from_geofabrik(url: str, dest: str) -> None:
-    # A cookie jar (rather than a hand-set Cookie header) lets requests keep sending
-    # the login cookie across redirects, which Geofabrik now uses between URL styles.
     with tempfile.NamedTemporaryFile(prefix="cookie", suffix=".txt") as cookie:
         geofabrik_cookie(cookie.name)
-        jar = MozillaCookieJar(cookie.name)
-        jar.load(ignore_discard=True, ignore_expires=True)
-    for c in jar:
-        c.expires = None  # a "0" expiry in the file would otherwise make requests drop it
+        with open(cookie.name) as f:
+            header = f.read().strip()
+    # "name=value; expires=...; Path=/; ...". The client writes whatever the server
+    # answered, even an error page, so check the shape (and don't echo it).
+    match = re.match(r"([A-Za-z0-9_.-]+)=([^;\s]+)", header)
+    if not match:
+        raise RuntimeError("Geofabrik did not return a login cookie")
     with requests.Session() as session:
-        session.cookies = jar
+        # A jar entry (rather than a hand-set Cookie header) lets requests keep sending
+        # the login cookie across redirects, which Geofabrik uses between URL styles.
+        session.cookies.set(match[1], match[2], domain=".geofabrik.de", secure=True)
         with session.get(url, stream=True, timeout=3600) as r:
             r.raise_for_status()
             with open(dest, "wb") as f:
