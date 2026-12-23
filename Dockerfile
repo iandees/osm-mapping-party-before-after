@@ -176,7 +176,10 @@ RUN wget --quiet https://downloads.sourceforge.net/gs-fonts/ghostscript-fonts-st
 
 # Install python libraries
 
-RUN pip install --break-system-packages pyyaml nik4 requests notebook jupyterlab ipywidgets boto3
+# uv rather than pip: pip gives up when a dependency needs a newer version of a
+# Debian-installed package (no RECORD file to uninstall it by); uv warns and installs.
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
+RUN uv pip install --system --break-system-packages --no-cache pyyaml nik4 requests notebook jupyterlab ipywidgets boto3
 
 # Install carto for stylesheet
 RUN npm install -g carto@1.2.0

@@ -308,18 +308,19 @@ class SecretRedactionTests(unittest.TestCase):
         self.assertNotIn("other", out)
 
 
-class GeofabrikCookieJarTests(unittest.TestCase):
-    # expiry 0, as a session cookie may be written; it must still be sent.
-    NETSCAPE = (
-        "# Netscape HTTP Cookie File\n"
-        ".geofabrik.de\tTRUE\t/\tTRUE\t0\tgf_download_oauth\tabc123\n"
-    )
+class GeofabrikCookieTests(unittest.TestCase):
+    # what the server answers with: a Set-Cookie style header value
+    HEADER = ("gf_download_oauth=abc.123-_x; expires=Fri, 25 Dec 2026 20:00:00 GMT; "
+              "HttpOnly; Path=/; Secure\n")
+    URL = "https://osm-internal.download.geofabrik.de/x-internal.osh.pbf"
 
-    def test_download_sends_the_login_cookie_from_a_session_jar(self):
-        def fake_cookie(dest):
+    def _fake_cookie(self, content):
+        def write(dest):
             with open(dest, "w") as f:
-                f.write(self.NETSCAPE)
+                f.write(content)
+        return mock.patch.object(render_job, "geofabrik_cookie", side_effect=write)
 
+    def test_download_sends_the_login_cookie_from_the_session_jar(self):
         sent = []
 
         def fake_get(session, url, **kw):
@@ -331,11 +332,17 @@ class GeofabrikCookieJarTests(unittest.TestCase):
             return resp
 
         with tempfile.TemporaryDirectory() as d, \
-                mock.patch.object(render_job, "geofabrik_cookie", side_effect=fake_cookie), \
+                self._fake_cookie(self.HEADER), \
                 mock.patch.object(requests.Session, "get", autospec=True, side_effect=fake_get):
-            render_job.download_from_geofabrik(
-                "https://osm-internal.download.geofabrik.de/x-internal.osh.pbf", os.path.join(d, "out"))
-        self.assertEqual(sent, ["gf_download_oauth=abc123"])
+            render_job.download_from_geofabrik(self.URL, os.path.join(d, "out"))
+        self.assertEqual(sent, ["gf_download_oauth=abc.123-_x"])
+
+    def test_error_page_instead_of_a_cookie_fails_without_requesting_the_file(self):
+        with self._fake_cookie("<html>Failed to log in</html>\n"), \
+                mock.patch.object(requests.Session, "get") as get:
+            with self.assertRaisesRegex(RuntimeError, "did not return a login cookie"):
+                render_job.download_from_geofabrik(self.URL, "/nonexistent")
+        get.assert_not_called()
 
 
 if __name__ == "__main__":
