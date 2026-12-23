@@ -176,7 +176,9 @@ RUN wget --quiet https://downloads.sourceforge.net/gs-fonts/ghostscript-fonts-st
 
 # Install python libraries
 
-RUN pip install --break-system-packages pyyaml nik4 requests notebook jupyterlab ipywidgets boto3
+# --ignore-installed: pip can't uninstall Debian's copies (no RECORD file) when a
+# dependency wants a newer one, so install alongside them in /usr/local instead.
+RUN pip install --break-system-packages --ignore-installed pyyaml nik4 requests notebook jupyterlab ipywidgets boto3
 
 # Install carto for stylesheet
 RUN npm install -g carto@1.2.0
