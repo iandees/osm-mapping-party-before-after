@@ -86,6 +86,10 @@ def fetch_region_index() -> dict:
         return json.load(resp)
 
 
+class LoginRejected(RuntimeError):
+    """OpenStreetMap refused the Geofabrik account's login. Retrying cannot help."""
+
+
 def geofabrik_cookie(dest: str) -> None:
     """Write a Geofabrik OAuth ``Cookie`` header value via the bundled sendfile_osm_oauth_protector."""
     try:
@@ -117,6 +121,13 @@ def download_from_geofabrik(url: str, dest: str) -> None:
             header = f.read().strip()
     # "name=value; expires=...; Path=/; ...". The client writes whatever the server
     # answered, even an error page, so check the shape (and don't echo it).
+    # A refused login doesn't make the client fail: it carries on, ends up back at
+    # OSM's login page, and writes that page out as the cookie.
+    if 'id="login_form"' in header:
+        raise LoginRejected(
+            "OpenStreetMap rejected the Geofabrik login; the username or password "
+            "for the render service needs updating"
+        )
     match = re.match(r"([A-Za-z0-9_.-]+)=([^;\s]+)", header)
     if not match:
         raise RuntimeError("Geofabrik did not return a login cookie")
@@ -191,6 +202,8 @@ def download_valid_region_file(url: str, dest: str, worker: "Worker") -> None:
             download_from_geofabrik(url, dest)
             validate_history_file(dest)
             return
+        except LoginRejected:
+            raise
         except (requests.RequestException, RuntimeError) as e:
             if attempt == attempts:
                 raise
