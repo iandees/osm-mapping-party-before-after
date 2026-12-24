@@ -344,6 +344,15 @@ class GeofabrikCookieTests(unittest.TestCase):
                 render_job.download_from_geofabrik(self.URL, "/nonexistent")
         get.assert_not_called()
 
+    def test_rejected_login_is_reported_and_not_retried(self):
+        page = '<!DOCTYPE html>\n<form id="login_form" action="/login" method="post">\n'
+        with self._fake_cookie(page) as cookie, \
+                mock.patch.object(render_job.time, "sleep") as sleep:
+            with self.assertRaisesRegex(render_job.LoginRejected, "rejected the Geofabrik login"):
+                render_job.download_valid_region_file(self.URL, "/nonexistent", mock.Mock())
+        self.assertEqual(cookie.call_count, 1)
+        sleep.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
